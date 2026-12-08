@@ -82,8 +82,9 @@ func (h *HandlerContext) handle(req *CmdRequest, c *gin.Context) {
 			c.JSON(http.StatusInternalServerError, rsp)
 		}
 	} else {
-		// attach handler
-		ctx := context.WithValue(context.Background(), "handler", h.handler)
+		//the command runs on the request's context, so that a client that
+		//goes away ends the calls it makes; the handler is attached to it
+		ctx := context.WithValue(c.Request.Context(), "handler", h.handler)
 
 		//set writer to catch help/usage/error output
 		var w bytes.Buffer

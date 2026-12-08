@@ -65,3 +65,32 @@ func TestConcurrentCommandsKeepTheirOwnFlagValues(t *testing.T) {
 	}
 	wg.Wait()
 }
+
+// A command runs on its request's context, so that a client that goes away,
+// or a deadline the server puts on the request, ends the command's calls.
+func TestACommandRunsOnItsRequestsContext(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	type key struct{}
+	var got any
+	cmds := map[string]cli.Command{
+		"peek": {
+			Name: "peek",
+			Action: func(ctx context.Context, _ *cli.Command) error {
+				got = ctx.Value(key{})
+				return nil
+			},
+		},
+	}
+	hctx := NewHandlerContext("root", nil, cmds, nil)
+	engine := gin.New()
+	for _, r := range NewOamHandler("test", "root", func(string) *HandlerContext { return hctx }).Routes() {
+		engine.Handle(r.Method, "/"+r.Pattern, r.Handler)
+	}
+	body, _ := json.Marshal(CmdRequest{ContextId: "root", Name: "peek"})
+	req := httptest.NewRequest(http.MethodPost, "/"+OAM_CMD, bytes.NewReader(body))
+	req = req.WithContext(context.WithValue(req.Context(), key{}, "the request's"))
+	engine.ServeHTTP(httptest.NewRecorder(), req)
+	if got != "the request's" {
+		t.Errorf("the command ran on %v, want the request's context", got)
+	}
+}
